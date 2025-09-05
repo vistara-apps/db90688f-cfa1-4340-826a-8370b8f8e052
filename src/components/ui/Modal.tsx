@@ -1,211 +1,244 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { clsx } from 'clsx';
-import { X } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { ModalProps } from '@/types/common';
-import Button from './Button';
+import { cva, type VariantProps } from 'class-variance-authority';
+import { cn } from '@/lib/utils';
+import { Button } from './Button';
 
-const Modal: React.FC<ModalProps> = ({
-  children,
-  className,
-  open,
-  onClose,
-  title,
-  size = 'md',
-  closable = true,
-  maskClosable = true,
-  keyboard = true,
-  centered = true,
-  destroyOnClose = false,
-  ...props
-}) => {
-  const [mounted, setMounted] = React.useState(false);
+const modalVariants = cva(
+  'fixed inset-0 z-50 flex items-center justify-center p-4',
+  {
+    variants: {
+      size: {
+        sm: 'max-w-sm',
+        md: 'max-w-md',
+        lg: 'max-w-lg',
+        xl: 'max-w-xl',
+        '2xl': 'max-w-2xl',
+        full: 'max-w-full',
+      },
+    },
+    defaultVariants: {
+      size: 'md',
+    },
+  }
+);
 
-  React.useEffect(() => {
-    setMounted(true);
-    return () => setMounted(false);
-  }, []);
+const modalContentVariants = cva(
+  'relative w-full bg-surface border border-border rounded-lg shadow-elevated animate-scale-in',
+  {
+    variants: {
+      size: {
+        sm: 'max-w-sm',
+        md: 'max-w-md',
+        lg: 'max-w-lg',
+        xl: 'max-w-xl',
+        '2xl': 'max-w-2xl',
+        full: 'max-w-full max-h-[90vh] overflow-auto',
+      },
+    },
+    defaultVariants: {
+      size: 'md',
+    },
+  }
+);
 
-  React.useEffect(() => {
-    if (!open) return;
+export interface ModalProps
+  extends React.HTMLAttributes<HTMLDivElement>,
+    VariantProps<typeof modalVariants> {
+  isOpen: boolean;
+  onClose: () => void;
+  title?: string;
+  description?: string;
+  showCloseButton?: boolean;
+  closeOnOverlayClick?: boolean;
+  closeOnEscape?: boolean;
+}
 
-    const handleEscape = (event: KeyboardEvent) => {
-      if (keyboard && event.key === 'Escape') {
-        onClose();
+const Modal = React.forwardRef<HTMLDivElement, ModalProps>(
+  ({
+    className,
+    size,
+    isOpen,
+    onClose,
+    title,
+    description,
+    showCloseButton = true,
+    closeOnOverlayClick = true,
+    closeOnEscape = true,
+    children,
+    ...props
+  }, ref) => {
+    // Handle escape key
+    useEffect(() => {
+      if (!closeOnEscape || !isOpen) return;
+
+      const handleEscape = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') {
+          onClose();
+        }
+      };
+
+      document.addEventListener('keydown', handleEscape);
+      return () => document.removeEventListener('keydown', handleEscape);
+    }, [closeOnEscape, isOpen, onClose]);
+
+    // Prevent body scroll when modal is open
+    useEffect(() => {
+      if (isOpen) {
+        document.body.style.overflow = 'hidden';
+        return () => {
+          document.body.style.overflow = 'unset';
+        };
       }
-    };
+    }, [isOpen]);
 
-    document.addEventListener('keydown', handleEscape);
-    document.body.style.overflow = 'hidden';
+    if (!isOpen) return null;
 
-    return () => {
-      document.removeEventListener('keydown', handleEscape);
-      document.body.style.overflow = 'unset';
-    };
-  }, [open, keyboard, onClose]);
-
-  const sizeClasses = {
-    xs: 'max-w-xs',
-    sm: 'max-w-sm',
-    md: 'max-w-md',
-    lg: 'max-w-lg',
-    xl: 'max-w-xl',
-  };
-
-  const handleMaskClick = (event: React.MouseEvent) => {
-    if (maskClosable && event.target === event.currentTarget) {
-      onClose();
-    }
-  };
-
-  if (!mounted) return null;
-
-  const modalContent = (
-    <AnimatePresence>
-      {open && (
+    const modalContent = (
+      <div className={cn(modalVariants({ size, className }))} {...props}>
+        {/* Backdrop */}
         <div
-          className="fixed inset-0 z-modal flex items-center justify-center p-4"
-          style={{ zIndex: 'var(--z-modal)' }}
-          {...props}
+          className="absolute inset-0 bg-bg/80 backdrop-blur-sm animate-fade-in"
+          onClick={closeOnOverlayClick ? onClose : undefined}
+        />
+        
+        {/* Modal content */}
+        <div
+          ref={ref}
+          className={cn(modalContentVariants({ size }))}
+          onClick={(e) => e.stopPropagation()}
         >
-          {/* Backdrop */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-            style={{ zIndex: 'var(--z-modal-backdrop)' }}
-            onClick={handleMaskClick}
-          />
-
-          {/* Modal */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            transition={{ duration: 0.2, ease: 'easeOut' }}
-            className={clsx(
-              'relative w-full bg-surface rounded-lg shadow-card-hover',
-              'max-h-[90vh] overflow-hidden',
-              sizeClasses[size],
-              centered ? 'mx-auto' : '',
-              className
-            )}
-            style={{ zIndex: 'var(--z-modal)' }}
-          >
-            {/* Header */}
-            {(title || closable) && (
-              <div className="flex items-center justify-between p-6 border-b border-text-secondary/10">
+          {/* Header */}
+          {(title || showCloseButton) && (
+            <div className="flex items-center justify-between p-6 pb-4 border-b border-border">
+              <div>
                 {title && (
                   <h2 className="text-heading font-semibold text-text-primary">
                     {title}
                   </h2>
                 )}
-                {closable && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={onClose}
-                    aria-label="Close modal"
-                    className="ml-auto -mr-2"
-                  >
-                    <X className="w-4 h-4" />
-                  </Button>
+                {description && (
+                  <p className="text-caption text-text-secondary mt-1">
+                    {description}
+                  </p>
                 )}
               </div>
-            )}
-
-            {/* Content */}
-            <div className="p-6 overflow-y-auto max-h-[calc(90vh-8rem)]">
-              {(!destroyOnClose || open) && children}
+              {showCloseButton && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={onClose}
+                  className="h-8 w-8 rounded-full"
+                >
+                  <svg
+                    className="h-4 w-4"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M6 18L18 6M6 6l12 12"
+                    />
+                  </svg>
+                  <span className="sr-only">Close</span>
+                </Button>
+              )}
             </div>
-          </motion.div>
+          )}
+          
+          {/* Body */}
+          <div className="p-6">
+            {children}
+          </div>
         </div>
-      )}
-    </AnimatePresence>
-  );
+      </div>
+    );
 
-  return createPortal(modalContent, document.body);
+    // Render modal in portal
+    return typeof window !== 'undefined'
+      ? createPortal(modalContent, document.body)
+      : null;
+  }
+);
+
+Modal.displayName = 'Modal';
+
+// Modal components for better composition
+const ModalHeader = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement>
+>(({ className, ...props }, ref) => (
+  <div
+    ref={ref}
+    className={cn('flex flex-col space-y-1.5 text-center sm:text-left', className)}
+    {...props}
+  />
+));
+
+ModalHeader.displayName = 'ModalHeader';
+
+const ModalTitle = React.forwardRef<
+  HTMLHeadingElement,
+  React.HTMLAttributes<HTMLHeadingElement>
+>(({ className, ...props }, ref) => (
+  <h2
+    ref={ref}
+    className={cn('text-heading font-semibold text-text-primary', className)}
+    {...props}
+  />
+));
+
+ModalTitle.displayName = 'ModalTitle';
+
+const ModalDescription = React.forwardRef<
+  HTMLParagraphElement,
+  React.HTMLAttributes<HTMLParagraphElement>
+>(({ className, ...props }, ref) => (
+  <p
+    ref={ref}
+    className={cn('text-caption text-text-secondary', className)}
+    {...props}
+  />
+));
+
+ModalDescription.displayName = 'ModalDescription';
+
+const ModalContent = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement>
+>(({ className, ...props }, ref) => (
+  <div
+    ref={ref}
+    className={cn('mt-4', className)}
+    {...props}
+  />
+));
+
+ModalContent.displayName = 'ModalContent';
+
+const ModalFooter = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement>
+>(({ className, ...props }, ref) => (
+  <div
+    ref={ref}
+    className={cn('flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2 mt-6', className)}
+    {...props}
+  />
+));
+
+ModalFooter.displayName = 'ModalFooter';
+
+export {
+  Modal,
+  ModalHeader,
+  ModalTitle,
+  ModalDescription,
+  ModalContent,
+  ModalFooter,
+  modalVariants,
 };
-
-// Modal sub-components
-export interface ModalHeaderProps {
-  children: React.ReactNode;
-  className?: string;
-}
-
-export const ModalHeader: React.FC<ModalHeaderProps> = ({
-  children,
-  className,
-}) => {
-  return (
-    <div
-      className={clsx(
-        'flex items-center justify-between p-6 border-b border-text-secondary/10',
-        className
-      )}
-    >
-      {children}
-    </div>
-  );
-};
-
-export interface ModalContentProps {
-  children: React.ReactNode;
-  className?: string;
-  padding?: boolean;
-}
-
-export const ModalContent: React.FC<ModalContentProps> = ({
-  children,
-  className,
-  padding = true,
-}) => {
-  return (
-    <div
-      className={clsx(
-        'overflow-y-auto max-h-[calc(90vh-8rem)]',
-        padding && 'p-6',
-        className
-      )}
-    >
-      {children}
-    </div>
-  );
-};
-
-export interface ModalFooterProps {
-  children: React.ReactNode;
-  className?: string;
-  justify?: 'start' | 'center' | 'end' | 'between';
-}
-
-export const ModalFooter: React.FC<ModalFooterProps> = ({
-  children,
-  className,
-  justify = 'end',
-}) => {
-  const justifyClasses = {
-    start: 'justify-start',
-    center: 'justify-center',
-    end: 'justify-end',
-    between: 'justify-between',
-  };
-
-  return (
-    <div
-      className={clsx(
-        'flex items-center gap-3 p-6 border-t border-text-secondary/10',
-        justifyClasses[justify],
-        className
-      )}
-    >
-      {children}
-    </div>
-  );
-};
-
-export default Modal;
 

@@ -1,72 +1,61 @@
 // Service Worker for Citizen's Shield PWA
 const CACHE_NAME = 'citizens-shield-v1';
-const STATIC_CACHE_NAME = 'citizens-shield-static-v1';
-const DYNAMIC_CACHE_NAME = 'citizens-shield-dynamic-v1';
+const STATIC_CACHE = 'citizens-shield-static-v1';
+const DYNAMIC_CACHE = 'citizens-shield-dynamic-v1';
 
-// Files to cache immediately
+// Assets to cache immediately
 const STATIC_ASSETS = [
   '/',
+  '/offline',
   '/manifest.json',
-  '/icons/android-chrome-192x192.png',
-  '/icons/android-chrome-512x512.png',
-  '/icons/apple-touch-icon.png',
-  '/icons/favicon-16x16.png',
-  '/icons/favicon-32x32.png',
-  // Add other critical assets
-];
-
-// API endpoints to cache
-const API_CACHE_PATTERNS = [
-  /^https:\/\/.*\.supabase\.co\/rest\/v1\//,
-  /^https:\/\/api\.openai\.com\//,
+  '/icons/icon-192x192.png',
+  '/icons/icon-512x512.png',
 ];
 
 // Install event - cache static assets
 self.addEventListener('install', (event) => {
-  console.log('Service Worker installing...');
+  console.log('Service Worker: Installing...');
   
   event.waitUntil(
-    caches.open(STATIC_CACHE_NAME)
+    caches.open(STATIC_CACHE)
       .then((cache) => {
-        console.log('Caching static assets');
+        console.log('Service Worker: Caching static assets');
         return cache.addAll(STATIC_ASSETS);
       })
       .then(() => {
-        console.log('Static assets cached successfully');
+        console.log('Service Worker: Static assets cached');
         return self.skipWaiting();
       })
       .catch((error) => {
-        console.error('Failed to cache static assets:', error);
+        console.error('Service Worker: Failed to cache static assets', error);
       })
   );
 });
 
 // Activate event - clean up old caches
 self.addEventListener('activate', (event) => {
-  console.log('Service Worker activating...');
+  console.log('Service Worker: Activating...');
   
   event.waitUntil(
     caches.keys()
       .then((cacheNames) => {
         return Promise.all(
           cacheNames.map((cacheName) => {
-            if (cacheName !== STATIC_CACHE_NAME && 
-                cacheName !== DYNAMIC_CACHE_NAME &&
-                cacheName !== CACHE_NAME) {
-              console.log('Deleting old cache:', cacheName);
+            if (cacheName !== STATIC_CACHE && cacheName !== DYNAMIC_CACHE) {
+              console.log('Service Worker: Deleting old cache', cacheName);
               return caches.delete(cacheName);
             }
           })
         );
       })
       .then(() => {
-        console.log('Service Worker activated');
+        console.log('Service Worker: Activated');
         return self.clients.claim();
       })
   );
 });
 
-// Fetch event - handle network requests
+// Fetch event - serve cached content when offline
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
@@ -76,240 +65,110 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Skip chrome-extension requests
-  if (url.protocol === 'chrome-extension:') {
+  // Skip external requests
+  if (url.origin !== location.origin) {
     return;
   }
 
-  // Handle different types of requests
-  if (isStaticAsset(request)) {
-    event.respondWith(handleStaticAsset(request));
-  } else if (isAPIRequest(request)) {
-    event.respondWith(handleAPIRequest(request));
-  } else if (isNavigationRequest(request)) {
-    event.respondWith(handleNavigationRequest(request));
-  } else {
-    event.respondWith(handleDynamicRequest(request));
+  // Handle API requests
+  if (url.pathname.startsWith('/api/')) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          // Cache successful API responses
+          if (response.ok) {
+            const responseClone = response.clone();
+            caches.open(DYNAMIC_CACHE)
+              .then((cache) => {
+                cache.put(request, responseClone);
+              });
+          }
+          return response;
+        })
+        .catch(() => {
+          // Return cached API response if available
+          return caches.match(request)
+            .then((cachedResponse) => {
+              if (cachedResponse) {
+                return cachedResponse;
+              }
+              // Return offline response for API requests
+              return new Response(
+                JSON.stringify({ error: 'Offline', message: 'No network connection' }),
+                {
+                  status: 503,
+                  statusText: 'Service Unavailable',
+                  headers: { 'Content-Type': 'application/json' }
+                }
+              );
+            });
+        })
+    );
+    return;
   }
+
+  // Handle page requests
+  event.respondWith(
+    caches.match(request)
+      .then((cachedResponse) => {
+        if (cachedResponse) {
+          return cachedResponse;
+        }
+
+        return fetch(request)
+          .then((response) => {
+            // Don't cache non-successful responses
+            if (!response.ok) {
+              return response;
+            }
+
+            // Clone the response
+            const responseClone = response.clone();
+
+            // Cache the response
+            caches.open(DYNAMIC_CACHE)
+              .then((cache) => {
+                cache.put(request, responseClone);
+              });
+
+            return response;
+          })
+          .catch(() => {
+            // Return offline page for navigation requests
+            if (request.mode === 'navigate') {
+              return caches.match('/offline');
+            }
+            
+            // Return a generic offline response
+            return new Response('Offline', {
+              status: 503,
+              statusText: 'Service Unavailable'
+            });
+          });
+      })
+  );
 });
-
-// Check if request is for a static asset
-function isStaticAsset(request) {
-  const url = new URL(request.url);
-  return url.pathname.match(/\.(js|css|png|jpg|jpeg|gif|svg|ico|woff|woff2|ttf|eot)$/);
-}
-
-// Check if request is for an API
-function isAPIRequest(request) {
-  return API_CACHE_PATTERNS.some(pattern => pattern.test(request.url));
-}
-
-// Check if request is a navigation request
-function isNavigationRequest(request) {
-  return request.mode === 'navigate';
-}
-
-// Handle static asset requests (cache first)
-async function handleStaticAsset(request) {
-  try {
-    const cachedResponse = await caches.match(request);
-    if (cachedResponse) {
-      return cachedResponse;
-    }
-
-    const networkResponse = await fetch(request);
-    if (networkResponse.ok) {
-      const cache = await caches.open(STATIC_CACHE_NAME);
-      cache.put(request, networkResponse.clone());
-    }
-    return networkResponse;
-  } catch (error) {
-    console.error('Failed to handle static asset:', error);
-    return new Response('Asset not available offline', { status: 503 });
-  }
-}
-
-// Handle API requests (network first with cache fallback)
-async function handleAPIRequest(request) {
-  try {
-    const networkResponse = await fetch(request);
-    
-    if (networkResponse.ok) {
-      const cache = await caches.open(DYNAMIC_CACHE_NAME);
-      cache.put(request, networkResponse.clone());
-    }
-    
-    return networkResponse;
-  } catch (error) {
-    console.log('Network failed for API request, trying cache:', request.url);
-    
-    const cachedResponse = await caches.match(request);
-    if (cachedResponse) {
-      return cachedResponse;
-    }
-    
-    return new Response(
-      JSON.stringify({ error: 'Data not available offline' }),
-      {
-        status: 503,
-        headers: { 'Content-Type': 'application/json' }
-      }
-    );
-  }
-}
-
-// Handle navigation requests (network first with offline fallback)
-async function handleNavigationRequest(request) {
-  try {
-    const networkResponse = await fetch(request);
-    return networkResponse;
-  } catch (error) {
-    console.log('Network failed for navigation, serving offline page');
-    
-    // Try to serve cached version of the page
-    const cachedResponse = await caches.match(request);
-    if (cachedResponse) {
-      return cachedResponse;
-    }
-    
-    // Serve offline fallback page
-    const offlinePage = await caches.match('/');
-    if (offlinePage) {
-      return offlinePage;
-    }
-    
-    return new Response(
-      `<!DOCTYPE html>
-      <html>
-        <head>
-          <title>Offline - Citizen's Shield</title>
-          <meta name="viewport" content="width=device-width, initial-scale=1">
-          <style>
-            body {
-              font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-              background: #1e293b;
-              color: #f1f5f9;
-              margin: 0;
-              padding: 2rem;
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              min-height: 100vh;
-              text-align: center;
-            }
-            .container {
-              max-width: 400px;
-            }
-            .icon {
-              font-size: 4rem;
-              margin-bottom: 1rem;
-            }
-            h1 {
-              color: #3b82f6;
-              margin-bottom: 1rem;
-            }
-            p {
-              color: #94a3b8;
-              line-height: 1.6;
-              margin-bottom: 2rem;
-            }
-            button {
-              background: #3b82f6;
-              color: white;
-              border: none;
-              padding: 0.75rem 1.5rem;
-              border-radius: 0.5rem;
-              cursor: pointer;
-              font-size: 1rem;
-            }
-            button:hover {
-              background: #2563eb;
-            }
-          </style>
-        </head>
-        <body>
-          <div class="container">
-            <div class="icon">🛡️</div>
-            <h1>You're Offline</h1>
-            <p>
-              Citizen's Shield is not available right now. 
-              Please check your internet connection and try again.
-            </p>
-            <button onclick="window.location.reload()">
-              Try Again
-            </button>
-          </div>
-        </body>
-      </html>`,
-      {
-        status: 200,
-        headers: { 'Content-Type': 'text/html' }
-      }
-    );
-  }
-}
-
-// Handle other dynamic requests
-async function handleDynamicRequest(request) {
-  try {
-    const networkResponse = await fetch(request);
-    
-    if (networkResponse.ok) {
-      const cache = await caches.open(DYNAMIC_CACHE_NAME);
-      cache.put(request, networkResponse.clone());
-    }
-    
-    return networkResponse;
-  } catch (error) {
-    const cachedResponse = await caches.match(request);
-    if (cachedResponse) {
-      return cachedResponse;
-    }
-    
-    return new Response('Content not available offline', { status: 503 });
-  }
-}
 
 // Background sync for incident uploads
 self.addEventListener('sync', (event) => {
-  console.log('Background sync triggered:', event.tag);
+  console.log('Service Worker: Background sync triggered', event.tag);
   
   if (event.tag === 'incident-upload') {
-    event.waitUntil(syncIncidents());
+    event.waitUntil(
+      syncIncidentUploads()
+    );
   }
 });
 
-// Sync incidents when back online
-async function syncIncidents() {
-  try {
-    console.log('Syncing incidents...');
-    
-    // Get pending incidents from IndexedDB
-    const pendingIncidents = await getPendingIncidents();
-    
-    for (const incident of pendingIncidents) {
-      try {
-        await uploadIncident(incident);
-        await removePendingIncident(incident.id);
-        console.log('Synced incident:', incident.id);
-      } catch (error) {
-        console.error('Failed to sync incident:', incident.id, error);
-      }
-    }
-  } catch (error) {
-    console.error('Background sync failed:', error);
-  }
-}
-
-// Push notification handling
+// Push notifications
 self.addEventListener('push', (event) => {
-  console.log('Push notification received:', event);
+  console.log('Service Worker: Push notification received');
   
   const options = {
-    body: 'You have new legal updates available.',
-    icon: '/icons/android-chrome-192x192.png',
+    body: event.data ? event.data.text() : 'New notification from Citizen\'s Shield',
+    icon: '/icons/icon-192x192.png',
     badge: '/icons/badge-72x72.png',
-    vibrate: [100, 50, 100],
+    vibrate: [200, 100, 200],
     data: {
       dateOfArrival: Date.now(),
       primaryKey: 1
@@ -317,7 +176,7 @@ self.addEventListener('push', (event) => {
     actions: [
       {
         action: 'explore',
-        title: 'View Updates',
+        title: 'Open App',
         icon: '/icons/action-explore.png'
       },
       {
@@ -327,58 +186,76 @@ self.addEventListener('push', (event) => {
       }
     ]
   };
-  
+
   event.waitUntil(
     self.registration.showNotification('Citizen\'s Shield', options)
   );
 });
 
-// Notification click handling
+// Notification click handler
 self.addEventListener('notificationclick', (event) => {
-  console.log('Notification clicked:', event);
+  console.log('Service Worker: Notification clicked', event.action);
   
   event.notification.close();
-  
+
   if (event.action === 'explore') {
-    event.waitUntil(
-      clients.openWindow('/rights-guide')
-    );
-  } else if (event.action === 'close') {
-    // Just close the notification
-  } else {
-    // Default action - open the app
     event.waitUntil(
       clients.openWindow('/')
     );
   }
 });
 
-// Helper functions for IndexedDB operations
-async function getPendingIncidents() {
-  // Implementation would use IndexedDB to get pending incidents
-  return [];
-}
-
-async function uploadIncident(incident) {
-  // Implementation would upload incident to server
-  console.log('Uploading incident:', incident);
-}
-
-async function removePendingIncident(incidentId) {
-  // Implementation would remove incident from IndexedDB
-  console.log('Removing pending incident:', incidentId);
-}
-
-// Message handling for communication with main thread
+// Message handler for communication with main thread
 self.addEventListener('message', (event) => {
-  console.log('Service Worker received message:', event.data);
+  console.log('Service Worker: Message received', event.data);
   
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
   }
   
-  if (event.data && event.data.type === 'GET_VERSION') {
-    event.ports[0].postMessage({ version: CACHE_NAME });
+  if (event.data && event.data.type === 'CACHE_INCIDENT') {
+    cacheIncident(event.data.incident);
   }
 });
+
+// Helper function to sync incident uploads
+async function syncIncidentUploads() {
+  try {
+    const cache = await caches.open(DYNAMIC_CACHE);
+    const requests = await cache.keys();
+    
+    const incidentRequests = requests.filter(request => 
+      request.url.includes('/api/incidents') && request.method === 'POST'
+    );
+    
+    for (const request of incidentRequests) {
+      try {
+        await fetch(request);
+        await cache.delete(request);
+        console.log('Service Worker: Incident synced successfully');
+      } catch (error) {
+        console.error('Service Worker: Failed to sync incident', error);
+      }
+    }
+  } catch (error) {
+    console.error('Service Worker: Background sync failed', error);
+  }
+}
+
+// Helper function to cache incident data
+async function cacheIncident(incident) {
+  try {
+    const cache = await caches.open(DYNAMIC_CACHE);
+    const response = new Response(JSON.stringify(incident), {
+      headers: { 'Content-Type': 'application/json' }
+    });
+    
+    await cache.put(`/api/incidents/${incident.id}`, response);
+    console.log('Service Worker: Incident cached for offline access');
+  } catch (error) {
+    console.error('Service Worker: Failed to cache incident', error);
+  }
+}
+
+console.log('Service Worker: Loaded successfully');
 

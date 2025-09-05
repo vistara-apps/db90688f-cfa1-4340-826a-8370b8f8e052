@@ -1,486 +1,342 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import Head from 'next/head';
-import { 
-  Shield, 
-  BookOpen, 
-  Mic, 
-  Share2, 
-  Globe, 
-  Star,
-  Users,
-  Clock,
-  MapPin,
-  ArrowRight,
-  Play,
-  CheckCircle
-} from 'lucide-react';
-import { motion } from 'framer-motion';
+import { useRouter } from 'next/router';
 import AppShell from '@/components/AppShell';
-import Card, { CardContent, CardHeader } from '@/components/ui/Card';
-import Button from '@/components/ui/Button';
-import ActionButton from '@/components/ActionButton';
-import GuideCard from '@/components/GuideCard';
-import { useAuth } from '@/hooks/useAuth';
-import { useLocation } from '@/hooks/useLocation';
-import { useLegalGuides } from '@/hooks/useLegalGuides';
-import { useIncidents } from '@/hooks/useIncidents';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
+import { cn } from '@/lib/utils';
+
+interface QuickAction {
+  id: string;
+  title: string;
+  description: string;
+  icon: React.ReactNode;
+  href: string;
+  variant: 'primary' | 'secondary' | 'recorder';
+  urgent?: boolean;
+}
+
+interface RightsHighlight {
+  id: string;
+  title: string;
+  content: string;
+  category: string;
+}
 
 const HomePage: React.FC = () => {
-  const { user, isAuthenticated } = useAuth();
-  const { location, state } = useLocation();
-  const { guides, loading: guidesLoading } = useLegalGuides({ 
-    state: state?.state,
-    limit: 3 
-  });
-  const { incidents, stats } = useIncidents();
+  const router = useRouter();
+  const [currentLocation, setCurrentLocation] = useState<string>('');
+  const [isLocationLoading, setIsLocationLoading] = useState(false);
 
-  const features = [
+  // Quick actions for the home screen
+  const quickActions: QuickAction[] = [
     {
-      icon: BookOpen,
+      id: 'record',
+      title: 'Record Incident',
+      description: 'Start recording immediately',
+      icon: (
+        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M12 1v6m0 6v6m11-7h-6m-6 0H1" />
+        </svg>
+      ),
+      href: '/record',
+      variant: 'recorder',
+      urgent: true,
+    },
+    {
+      id: 'rights',
       title: 'Know Your Rights',
-      description: 'Instant access to essential legal information and your constitutional rights.',
-      color: 'text-blue-400',
-      bgColor: 'bg-blue-500/10',
+      description: 'Quick reference guide',
+      icon: (
+        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+        </svg>
+      ),
+      href: '/rights',
+      variant: 'primary',
     },
     {
-      icon: Mic,
-      title: 'One-Tap Recording',
-      description: 'Discreet incident recording with automatic location and timestamp capture.',
-      color: 'text-red-400',
-      bgColor: 'bg-red-500/10',
+      id: 'guides',
+      title: 'Legal Guides',
+      description: 'State-specific information',
+      icon: (
+        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.746 0 3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+        </svg>
+      ),
+      href: '/guides',
+      variant: 'secondary',
     },
     {
-      icon: Share2,
-      title: 'Smart Summaries',
-      description: 'AI-powered incident summaries that are easy to share with legal counsel.',
-      color: 'text-green-400',
-      bgColor: 'bg-green-500/10',
-    },
-    {
-      icon: Globe,
-      title: 'Multilingual Support',
-      description: 'Available in English and Spanish with culturally appropriate guidance.',
-      color: 'text-purple-400',
-      bgColor: 'bg-purple-500/10',
+      id: 'incidents',
+      title: 'My Incidents',
+      description: 'View recorded incidents',
+      icon: (
+        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+        </svg>
+      ),
+      href: '/incidents',
+      variant: 'secondary',
     },
   ];
 
-  const quickStats = [
+  // Key rights highlights
+  const rightsHighlights: RightsHighlight[] = [
     {
-      icon: Users,
-      label: 'Active Users',
-      value: '50K+',
-      description: 'People protected daily',
+      id: 'remain-silent',
+      title: 'Right to Remain Silent',
+      content: 'You have the right to remain silent. Anything you say can be used against you.',
+      category: 'Miranda Rights',
     },
     {
-      icon: BookOpen,
-      label: 'Legal Guides',
-      value: '500+',
-      description: 'State-specific resources',
+      id: 'refuse-search',
+      title: 'Refuse Searches',
+      content: 'You can refuse consent to search your person, car, or home without a warrant.',
+      category: 'Search Rights',
     },
     {
-      icon: Star,
-      label: 'User Rating',
-      value: '4.9',
-      description: 'App store average',
-    },
-    {
-      icon: Shield,
-      label: 'Incidents Documented',
-      value: '25K+',
-      description: 'Successfully recorded',
+      id: 'record-police',
+      title: 'Record Police',
+      content: 'You have the right to record police officers in public spaces.',
+      category: 'Recording Rights',
     },
   ];
 
-  const handleQuickAction = (action: string) => {
-    // Handle navigation to different sections
-    console.log('Quick action:', action);
-  };
+  // Get user's location for state-specific information
+  useEffect(() => {
+    const getCurrentLocation = async () => {
+      if (!navigator.geolocation) return;
+
+      setIsLocationLoading(true);
+      try {
+        const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: true,
+            timeout: 10000,
+            maximumAge: 300000,
+          });
+        });
+
+        // Reverse geocoding would happen here
+        // For now, we'll use a placeholder
+        setCurrentLocation('California, USA');
+      } catch (error) {
+        console.error('Error getting location:', error);
+      } finally {
+        setIsLocationLoading(false);
+      }
+    };
+
+    getCurrentLocation();
+  }, []);
 
   return (
     <>
       <Head>
         <title>Citizen's Shield - Know Your Rights, Instantly</title>
-        <meta 
-          name="description" 
-          content="Immediate legal guidance and incident documentation tools for law enforcement encounters. Know your rights, record incidents, and stay protected." 
-        />
+        <meta name="description" content="Mobile-first legal guidance and incident documentation tools for law enforcement encounters." />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <link rel="icon" href="/favicon.ico" />
       </Head>
 
-      <AppShell
-        currentPage="home"
-        user={user}
-        onNavigate={handleQuickAction}
-      >
-        <div className="space-y-8">
-          {/* Hero Section */}
-          <motion.section
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6 }}
-            className="text-center py-8"
-          >
-            <div className="flex items-center justify-center mb-6">
-              <Shield className="w-16 h-16 text-accent mr-4" />
-              <div>
-                <h1 className="text-display text-text-primary mb-2">
-                  Welcome to Citizen's Shield
-                </h1>
-                <p className="text-heading text-text-secondary">
-                  Know Your Rights, Instantly
-                </p>
-              </div>
-            </div>
-            
-            <p className="text-body text-text-secondary max-w-2xl mx-auto mb-8">
-              Your mobile-first companion for legal guidance and incident documentation. 
-              Empowering you with immediate access to your rights and tools to protect yourself 
-              during law enforcement encounters.
-            </p>
-
-            {/* Quick Actions */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 max-w-4xl mx-auto">
-              <ActionButton
-                icon={<Mic className="w-6 h-6" />}
-                label="Record Incident"
-                description="Start recording immediately"
-                variant="recorder"
-                urgent
-                onClick={() => handleQuickAction('record')}
-              />
+      <AppShell>
+        <div className="space-y-6">
+          {/* Welcome Section */}
+          <section className="text-center py-8">
+            <div className="max-w-2xl mx-auto">
+              <h1 className="text-display text-text-primary mb-4">
+                Know Your Rights, <span className="text-primary">Instantly</span>
+              </h1>
+              <p className="text-body text-text-secondary mb-6">
+                Immediate, actionable legal guidance and incident documentation tools 
+                for encounters with law enforcement.
+              </p>
               
-              <ActionButton
-                icon={<BookOpen className="w-6 h-6" />}
-                label="Know Your Rights"
-                description="Access legal guidance"
-                variant="primary"
-                onClick={() => handleQuickAction('rights-guide')}
-              />
-              
-              <ActionButton
-                icon={<Share2 className="w-6 h-6" />}
-                label="Share Location"
-                description="Send to emergency contacts"
-                variant="secondary"
-                onClick={() => handleQuickAction('share-location')}
-              />
+              {/* Location indicator */}
+              {currentLocation && (
+                <div className="inline-flex items-center space-x-2 text-caption text-text-secondary bg-surface px-3 py-1 rounded-full border border-border">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                  <span>{currentLocation}</span>
+                </div>
+              )}
             </div>
-          </motion.section>
+          </section>
 
-          {/* Location-Based Information */}
-          {location && state && (
-            <motion.section
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.2 }}
-            >
-              <Card className="bg-gradient-to-r from-primary/10 to-accent/10 border border-primary/20">
-                <CardHeader
-                  title={`Legal Information for ${state.state}`}
-                  subtitle="Customized guidance based on your location"
-                  action={
-                    <MapPin className="w-5 h-5 text-primary" />
-                  }
-                />
-                <CardContent>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <h4 className="text-sm font-semibold text-text-primary mb-2">
-                        Recording Laws
-                      </h4>
-                      <p className="text-caption text-text-secondary">
-                        {state.state} is a one-party consent state. You can legally record 
-                        conversations you're part of without notifying other parties.
-                      </p>
+          {/* Quick Actions */}
+          <section>
+            <h2 className="text-heading text-text-primary mb-4">Quick Actions</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {quickActions.map((action) => (
+                <Card
+                  key={action.id}
+                  className={cn(
+                    'cursor-pointer transition-all duration-200 hover:shadow-elevated',
+                    action.urgent && 'ring-2 ring-error-500/20 bg-error-500/5'
+                  )}
+                  onClick={() => router.push(action.href)}
+                >
+                  <CardContent className="p-6">
+                    <div className="flex items-start space-x-4">
+                      <div className={cn(
+                        'flex-shrink-0 p-3 rounded-lg',
+                        action.variant === 'recorder' && 'bg-error-500 text-white',
+                        action.variant === 'primary' && 'bg-primary text-white',
+                        action.variant === 'secondary' && 'bg-surface border border-border text-text-primary'
+                      )}>
+                        {action.icon}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <h3 className="text-heading font-semibold text-text-primary mb-1">
+                          {action.title}
+                        </h3>
+                        <p className="text-caption text-text-secondary">
+                          {action.description}
+                        </p>
+                        {action.urgent && (
+                          <div className="mt-2">
+                            <span className="inline-flex items-center px-2 py-1 rounded-full text-xs bg-error-500 text-white">
+                              Emergency Ready
+                            </span>
+                          </div>
+                        )}
+                      </div>
                     </div>
-                    <div>
-                      <h4 className="text-sm font-semibold text-text-primary mb-2">
-                        Stop & Identify
-                      </h4>
-                      <p className="text-caption text-text-secondary">
-                        You are not required to provide identification unless you're 
-                        lawfully detained or arrested.
-                      </p>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </section>
+
+          {/* Rights Highlights */}
+          <section>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-heading text-text-primary">Key Rights</h2>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => router.push('/rights')}
+              >
+                View All
+              </Button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {rightsHighlights.map((right) => (
+                <Card key={right.id} className="hover:shadow-elevated transition-shadow">
+                  <CardHeader>
+                    <div className="flex items-center justify-between">
+                      <CardTitle className="text-base">{right.title}</CardTitle>
+                      <span className="text-xs text-accent bg-accent/10 px-2 py-1 rounded-full">
+                        {right.category}
+                      </span>
                     </div>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-caption text-text-secondary">
+                      {right.content}
+                    </p>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </section>
+
+          {/* Emergency Contact */}
+          <section>
+            <Card className="bg-warning-500/10 border-warning-500/20">
+              <CardContent className="p-6">
+                <div className="flex items-start space-x-4">
+                  <div className="flex-shrink-0 p-2 bg-warning-500 text-white rounded-lg">
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" />
+                    </svg>
                   </div>
-                  
-                  <div className="mt-4 pt-4 border-t border-text-secondary/10">
+                  <div className="flex-1">
+                    <h3 className="text-heading font-semibold text-text-primary mb-2">
+                      Emergency Situations
+                    </h3>
+                    <p className="text-caption text-text-secondary mb-3">
+                      If you're in immediate danger, call 911 first. Use this app to document 
+                      the encounter after ensuring your safety.
+                    </p>
                     <Button
                       variant="outline"
                       size="sm"
-                      rightIcon={<ArrowRight className="w-4 h-4" />}
-                      onClick={() => handleQuickAction('state-laws')}
+                      onClick={() => window.open('tel:911')}
                     >
-                      View Complete {state.state} Laws
+                      Call 911
                     </Button>
                   </div>
-                </CardContent>
-              </Card>
-            </motion.section>
-          )}
+                </div>
+              </CardContent>
+            </Card>
+          </section>
 
-          {/* Recent Guides */}
-          {guides && guides.length > 0 && (
-            <motion.section
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.3 }}
-            >
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="text-heading font-semibold text-text-primary">
-                  Recommended Legal Guides
-                </h2>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  rightIcon={<ArrowRight className="w-4 h-4" />}
-                  onClick={() => handleQuickAction('rights-guide')}
-                >
-                  View All
-                </Button>
-              </div>
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {guides.slice(0, 3).map((guide) => (
-                  <GuideCard
-                    key={guide.guideId}
-                    guide={guide}
-                    variant="summary"
-                    onView={() => handleQuickAction(`guide-${guide.guideId}`)}
-                  />
-                ))}
-              </div>
-            </motion.section>
-          )}
-
-          {/* User Dashboard (if authenticated) */}
-          {isAuthenticated && user && (
-            <motion.section
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.4 }}
-            >
-              <h2 className="text-heading font-semibold text-text-primary mb-6">
-                Your Dashboard
-              </h2>
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-                <Card className="text-center">
-                  <CardContent padding="md">
-                    <div className="text-2xl font-bold text-primary mb-1">
-                      {stats?.totalIncidents || 0}
-                    </div>
-                    <div className="text-caption text-text-secondary">
-                      Total Incidents
-                    </div>
-                  </CardContent>
-                </Card>
-                
-                <Card className="text-center">
-                  <CardContent padding="md">
-                    <div className="text-2xl font-bold text-accent mb-1">
-                      {stats?.totalRecordings || 0}
-                    </div>
-                    <div className="text-caption text-text-secondary">
-                      Recordings Made
-                    </div>
-                  </CardContent>
-                </Card>
-                
-                <Card className="text-center">
-                  <CardContent padding="md">
-                    <div className="text-2xl font-bold text-success mb-1">
-                      {Math.round((stats?.storageUsed || 0) / 1024 / 1024)}MB
-                    </div>
-                    <div className="text-caption text-text-secondary">
-                      Storage Used
-                    </div>
-                  </CardContent>
-                </Card>
-                
-                <Card className="text-center">
-                  <CardContent padding="md">
-                    <div className="text-2xl font-bold text-warning mb-1">
-                      {user.subscriptionStatus === 'premium' ? 'Premium' : 'Free'}
-                    </div>
-                    <div className="text-caption text-text-secondary">
-                      Account Type
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-
-              {/* Recent Incidents */}
-              {incidents && incidents.length > 0 && (
-                <Card>
-                  <CardHeader
-                    title="Recent Incidents"
-                    subtitle="Your latest recorded incidents"
-                    action={
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        rightIcon={<ArrowRight className="w-4 h-4" />}
-                        onClick={() => handleQuickAction('incidents')}
-                      >
-                        View All
-                      </Button>
-                    }
-                  />
-                  <CardContent>
-                    <div className="space-y-3">
-                      {incidents.slice(0, 3).map((incident) => (
-                        <div
-                          key={incident.incidentId}
-                          className="flex items-center justify-between p-3 bg-surface/50 rounded-md"
-                        >
-                          <div className="flex items-center space-x-3">
-                            <div className="w-2 h-2 bg-primary rounded-full" />
-                            <div>
-                              <p className="text-sm font-medium text-text-primary">
-                                {incident.title || 'Untitled Incident'}
-                              </p>
-                              <p className="text-xs text-text-secondary">
-                                {new Date(incident.recordedAt).toLocaleDateString()}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex items-center space-x-2">
-                            {incident.status === 'completed' && (
-                              <CheckCircle className="w-4 h-4 text-success" />
-                            )}
-                            <Clock className="w-4 h-4 text-text-secondary" />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
-            </motion.section>
-          )}
-
-          {/* Features Overview */}
-          <motion.section
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.5 }}
-          >
-            <h2 className="text-heading font-semibold text-text-primary mb-6 text-center">
-              Powerful Features to Protect Your Rights
+          {/* App Features */}
+          <section className="py-8">
+            <h2 className="text-heading text-text-primary mb-6 text-center">
+              How Citizen's Shield Protects You
             </h2>
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {features.map((feature, index) => {
-                const Icon = feature.icon;
-                return (
-                  <motion.div
-                    key={feature.title}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.6, delay: 0.1 * index }}
-                  >
-                    <Card hoverable className="h-full">
-                      <CardContent padding="lg">
-                        <div className="flex items-start space-x-4">
-                          <div className={`p-3 rounded-lg ${feature.bgColor}`}>
-                            <Icon className={`w-6 h-6 ${feature.color}`} />
-                          </div>
-                          <div className="flex-1">
-                            <h3 className="text-lg font-semibold text-text-primary mb-2">
-                              {feature.title}
-                            </h3>
-                            <p className="text-text-secondary">
-                              {feature.description}
-                            </p>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </motion.div>
-                );
-              })}
-            </div>
-          </motion.section>
-
-          {/* Quick Stats */}
-          <motion.section
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.6 }}
-            className="bg-gradient-to-r from-primary/5 to-accent/5 rounded-lg p-8"
-          >
-            <h2 className="text-heading font-semibold text-text-primary mb-8 text-center">
-              Trusted by Thousands
-            </h2>
-            
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-              {quickStats.map((stat, index) => {
-                const Icon = stat.icon;
-                return (
-                  <motion.div
-                    key={stat.label}
-                    initial={{ opacity: 0, scale: 0.8 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={{ duration: 0.6, delay: 0.1 * index }}
-                    className="text-center"
-                  >
-                    <div className="flex justify-center mb-3">
-                      <Icon className="w-8 h-8 text-accent" />
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              {[
+                {
+                  icon: (
+                    <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                    </svg>
+                  ),
+                  title: 'One-Tap Recording',
+                  description: 'Instantly start recording with location data',
+                },
+                {
+                  icon: (
+                    <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                    </svg>
+                  ),
+                  title: 'Know Your Rights',
+                  description: 'Instant access to legal guidance',
+                },
+                {
+                  icon: (
+                    <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                  ),
+                  title: 'Location-Aware',
+                  description: 'State-specific legal information',
+                },
+                {
+                  icon: (
+                    <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.367 2.684 3 3 0 00-5.367-2.684z" />
+                    </svg>
+                  ),
+                  title: 'Easy Sharing',
+                  description: 'Share summaries with legal counsel',
+                },
+              ].map((feature, index) => (
+                <div key={index} className="text-center">
+                  <div className="flex justify-center mb-4">
+                    <div className="p-3 bg-primary/10 text-primary rounded-lg">
+                      {feature.icon}
                     </div>
-                    <div className="text-2xl font-bold text-text-primary mb-1">
-                      {stat.value}
-                    </div>
-                    <div className="text-sm font-medium text-text-primary mb-1">
-                      {stat.label}
-                    </div>
-                    <div className="text-xs text-text-secondary">
-                      {stat.description}
-                    </div>
-                  </motion.div>
-                );
-              })}
-            </div>
-          </motion.section>
-
-          {/* Call to Action */}
-          {!isAuthenticated && (
-            <motion.section
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.7 }}
-              className="text-center py-8"
-            >
-              <Card className="bg-gradient-to-r from-primary/10 to-accent/10 border border-primary/20">
-                <CardContent padding="lg">
-                  <h2 className="text-heading font-semibold text-text-primary mb-4">
-                    Ready to Protect Your Rights?
-                  </h2>
-                  <p className="text-text-secondary mb-6 max-w-md mx-auto">
-                    Join thousands of users who trust Citizen's Shield to keep them 
-                    informed and protected during law enforcement encounters.
+                  </div>
+                  <h3 className="text-heading font-semibold text-text-primary mb-2">
+                    {feature.title}
+                  </h3>
+                  <p className="text-caption text-text-secondary">
+                    {feature.description}
                   </p>
-                  <div className="flex flex-col sm:flex-row gap-4 justify-center">
-                    <Button
-                      variant="primary"
-                      size="lg"
-                      onClick={() => handleQuickAction('register')}
-                    >
-                      Get Started Free
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="lg"
-                      leftIcon={<Play className="w-4 h-4" />}
-                      onClick={() => handleQuickAction('demo')}
-                    >
-                      Watch Demo
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            </motion.section>
-          )}
+                </div>
+              ))}
+            </div>
+          </section>
         </div>
       </AppShell>
     </>

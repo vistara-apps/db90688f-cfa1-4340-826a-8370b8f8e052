@@ -1,156 +1,77 @@
 import React from 'react';
-import { clsx } from 'clsx';
-import { Loader2 } from 'lucide-react';
-import { BaseProps, Size, ButtonVariant } from '@/types/common';
+import { cva, type VariantProps } from 'class-variance-authority';
+import { cn } from '@/lib/utils';
 
-export interface ButtonProps extends BaseProps {
-  variant?: ButtonVariant;
-  size?: Size;
+const buttonVariants = cva(
+  'inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:pointer-events-none disabled:opacity-50 touch-manipulation',
+  {
+    variants: {
+      variant: {
+        primary: 'bg-primary text-white hover:bg-primary/90 shadow-sm hover:shadow-md',
+        secondary: 'bg-surface text-text-primary border border-border hover:bg-surface/80 hover:border-border/80',
+        ghost: 'text-text-primary hover:bg-surface/50',
+        recorder: 'bg-error-500 text-white hover:bg-error-600 shadow-lg hover:shadow-xl animate-pulse-slow',
+        success: 'bg-success-500 text-white hover:bg-success-600 shadow-sm',
+        warning: 'bg-warning-500 text-white hover:bg-warning-600 shadow-sm',
+        outline: 'border border-primary text-primary hover:bg-primary hover:text-white',
+      },
+      size: {
+        sm: 'h-8 px-3 text-xs',
+        md: 'h-10 px-4 py-2',
+        lg: 'h-12 px-6 text-base',
+        xl: 'h-14 px-8 text-lg',
+        icon: 'h-10 w-10',
+      },
+    },
+    defaultVariants: {
+      variant: 'primary',
+      size: 'md',
+    },
+  }
+);
+
+export interface ButtonProps
+  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
+    VariantProps<typeof buttonVariants> {
   loading?: boolean;
-  disabled?: boolean;
-  fullWidth?: boolean;
   leftIcon?: React.ReactNode;
   rightIcon?: React.ReactNode;
-  onClick?: (event: React.MouseEvent<HTMLButtonElement>) => void;
-  type?: 'button' | 'submit' | 'reset';
-  'aria-label'?: string;
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  (
-    {
-      children,
-      className,
-      variant = 'primary',
-      size = 'md',
-      loading = false,
-      disabled = false,
-      fullWidth = false,
-      leftIcon,
-      rightIcon,
-      onClick,
-      type = 'button',
-      'aria-label': ariaLabel,
-      ...props
-    },
-    ref
-  ) => {
-    const baseClasses = [
-      'inline-flex',
-      'items-center',
-      'justify-center',
-      'font-medium',
-      'rounded-md',
-      'transition-all',
-      'duration-200',
-      'focus:outline-none',
-      'focus:ring-2',
-      'focus:ring-offset-2',
-      'focus:ring-offset-bg',
-      'disabled:opacity-50',
-      'disabled:cursor-not-allowed',
-      'disabled:pointer-events-none',
-    ];
-
-    const variantClasses = {
-      primary: [
-        'bg-primary',
-        'text-white',
-        'hover:bg-primary/90',
-        'focus:ring-primary',
-        'shadow-sm',
-        'hover:shadow-md',
-      ],
-      secondary: [
-        'bg-surface',
-        'text-text-primary',
-        'hover:bg-surface/80',
-        'focus:ring-surface',
-        'border',
-        'border-text-secondary/20',
-        'hover:border-text-secondary/40',
-      ],
-      outline: [
-        'bg-transparent',
-        'text-primary',
-        'border',
-        'border-primary',
-        'hover:bg-primary',
-        'hover:text-white',
-        'focus:ring-primary',
-      ],
-      ghost: [
-        'bg-transparent',
-        'text-text-primary',
-        'hover:bg-surface/50',
-        'focus:ring-text-secondary',
-      ],
-      link: [
-        'bg-transparent',
-        'text-primary',
-        'hover:text-primary/80',
-        'underline-offset-4',
-        'hover:underline',
-        'focus:ring-primary',
-        'p-0',
-        'h-auto',
-      ],
-      destructive: [
-        'bg-error',
-        'text-white',
-        'hover:bg-error/90',
-        'focus:ring-error',
-        'shadow-sm',
-        'hover:shadow-md',
-      ],
-    };
-
-    const sizeClasses = {
-      xs: ['text-xs', 'px-2', 'py-1', 'h-6'],
-      sm: ['text-sm', 'px-3', 'py-1.5', 'h-8'],
-      md: ['text-sm', 'px-4', 'py-2', 'h-10'],
-      lg: ['text-base', 'px-6', 'py-3', 'h-12'],
-      xl: ['text-lg', 'px-8', 'py-4', 'h-14'],
-    };
-
-    const iconSizeClasses = {
-      xs: 'w-3 h-3',
-      sm: 'w-4 h-4',
-      md: 'w-4 h-4',
-      lg: 'w-5 h-5',
-      xl: 'w-6 h-6',
-    };
-
-    const classes = clsx(
-      baseClasses,
-      variantClasses[variant],
-      variant !== 'link' && sizeClasses[size],
-      fullWidth && 'w-full',
-      className
-    );
-
-    const iconSize = iconSizeClasses[size];
-
+  ({ className, variant, size, loading, leftIcon, rightIcon, children, disabled, ...props }, ref) => {
     return (
       <button
+        className={cn(buttonVariants({ variant, size, className }))}
         ref={ref}
-        type={type}
-        className={classes}
         disabled={disabled || loading}
-        onClick={onClick}
-        aria-label={ariaLabel}
         {...props}
       >
         {loading && (
-          <Loader2 className={clsx('animate-spin', iconSize, children && 'mr-2')} />
+          <svg
+            className="mr-2 h-4 w-4 animate-spin"
+            xmlns="http://www.w3.org/2000/svg"
+            fill="none"
+            viewBox="0 0 24 24"
+          >
+            <circle
+              className="opacity-25"
+              cx="12"
+              cy="12"
+              r="10"
+              stroke="currentColor"
+              strokeWidth="4"
+            />
+            <path
+              className="opacity-75"
+              fill="currentColor"
+              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+            />
+          </svg>
         )}
-        {!loading && leftIcon && (
-          <span className={clsx(iconSize, children && 'mr-2')}>{leftIcon}</span>
-        )}
+        {!loading && leftIcon && <span className="mr-2">{leftIcon}</span>}
         {children}
-        {!loading && rightIcon && (
-          <span className={clsx(iconSize, children && 'ml-2')}>{rightIcon}</span>
-        )}
+        {!loading && rightIcon && <span className="ml-2">{rightIcon}</span>}
       </button>
     );
   }
@@ -158,5 +79,5 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 
 Button.displayName = 'Button';
 
-export default Button;
+export { Button, buttonVariants };
 

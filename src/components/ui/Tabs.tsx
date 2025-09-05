@@ -1,306 +1,129 @@
-import React from 'react';
-import { clsx } from 'clsx';
-import { BaseProps } from '@/types/common';
+import React, { createContext, useContext, useState } from 'react';
+import { cn } from '@/lib/utils';
 
-export interface TabItem {
-  key: string;
-  label: string;
-  content: React.ReactNode;
-  disabled?: boolean;
-  badge?: string | number;
-  icon?: React.ReactNode;
+interface TabsContextType {
+  value: string;
+  onValueChange: (value: string) => void;
 }
 
-export interface TabsProps extends BaseProps {
-  items: TabItem[];
-  activeKey?: string;
-  defaultActiveKey?: string;
-  onChange?: (key: string) => void;
-  variant?: 'default' | 'pills' | 'underline';
-  size?: 'sm' | 'md' | 'lg';
-  centered?: boolean;
-  fullWidth?: boolean;
+const TabsContext = createContext<TabsContextType | undefined>(undefined);
+
+const useTabsContext = () => {
+  const context = useContext(TabsContext);
+  if (!context) {
+    throw new Error('Tabs components must be used within a Tabs provider');
+  }
+  return context;
+};
+
+export interface TabsProps extends React.HTMLAttributes<HTMLDivElement> {
+  defaultValue?: string;
+  value?: string;
+  onValueChange?: (value: string) => void;
 }
 
-const Tabs: React.FC<TabsProps> = ({
-  children,
-  className,
-  items,
-  activeKey,
-  defaultActiveKey,
-  onChange,
-  variant = 'default',
-  size = 'md',
-  centered = false,
-  fullWidth = false,
-  ...props
-}) => {
-  const [internalActiveKey, setInternalActiveKey] = React.useState(
-    activeKey || defaultActiveKey || items[0]?.key
-  );
-
-  const currentActiveKey = activeKey || internalActiveKey;
-
-  const handleTabClick = (key: string, disabled?: boolean) => {
-    if (disabled) return;
+const Tabs = React.forwardRef<HTMLDivElement, TabsProps>(
+  ({ className, defaultValue, value, onValueChange, children, ...props }, ref) => {
+    const [internalValue, setInternalValue] = useState(defaultValue || '');
     
-    if (!activeKey) {
-      setInternalActiveKey(key);
-    }
-    onChange?.(key);
-  };
-
-  const activeItem = items.find(item => item.key === currentActiveKey);
-
-  const tabListClasses = clsx(
-    'flex',
-    centered && 'justify-center',
-    fullWidth && 'w-full',
-    variant === 'default' && 'border-b border-text-secondary/20',
-    variant === 'pills' && 'bg-surface/50 rounded-lg p-1',
-    variant === 'underline' && 'border-b border-text-secondary/20',
-    className
-  );
-
-  const tabClasses = (item: TabItem, isActive: boolean) => {
-    const baseClasses = [
-      'inline-flex',
-      'items-center',
-      'justify-center',
-      'font-medium',
-      'transition-all',
-      'duration-200',
-      'focus:outline-none',
-      'focus:ring-2',
-      'focus:ring-primary',
-      'focus:ring-offset-2',
-      'focus:ring-offset-bg',
-      'disabled:opacity-50',
-      'disabled:cursor-not-allowed',
-    ];
-
-    const sizeClasses = {
-      sm: ['text-sm', 'px-3', 'py-2'],
-      md: ['text-sm', 'px-4', 'py-2.5'],
-      lg: ['text-base', 'px-6', 'py-3'],
+    const currentValue = value !== undefined ? value : internalValue;
+    const handleValueChange = (newValue: string) => {
+      if (value === undefined) {
+        setInternalValue(newValue);
+      }
+      onValueChange?.(newValue);
     };
 
-    const variantClasses = {
-      default: [
-        'border-b-2',
-        'border-transparent',
-        '-mb-px',
-        isActive
-          ? ['text-primary', 'border-primary']
-          : ['text-text-secondary', 'hover:text-text-primary', 'hover:border-text-secondary/40'],
-      ],
-      pills: [
-        'rounded-md',
-        isActive
-          ? ['bg-primary', 'text-white', 'shadow-sm']
-          : ['text-text-secondary', 'hover:text-text-primary', 'hover:bg-surface/80'],
-      ],
-      underline: [
-        'border-b-2',
-        'border-transparent',
-        'pb-2',
-        isActive
-          ? ['text-primary', 'border-primary']
-          : ['text-text-secondary', 'hover:text-text-primary'],
-      ],
-    };
-
-    return clsx(
-      baseClasses,
-      sizeClasses[size],
-      variantClasses[variant],
-      fullWidth && 'flex-1',
-      item.disabled && 'cursor-not-allowed opacity-50'
+    return (
+      <TabsContext.Provider value={{ value: currentValue, onValueChange: handleValueChange }}>
+        <div
+          ref={ref}
+          className={cn('w-full', className)}
+          {...props}
+        >
+          {children}
+        </div>
+      </TabsContext.Provider>
     );
-  };
+  }
+);
 
-  return (
-    <div className="w-full" {...props}>
-      {/* Tab List */}
-      <div
-        role="tablist"
-        className={tabListClasses}
-        aria-orientation="horizontal"
+Tabs.displayName = 'Tabs';
+
+const TabsList = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement>
+>(({ className, ...props }, ref) => (
+  <div
+    ref={ref}
+    className={cn(
+      'inline-flex h-10 items-center justify-center rounded-md bg-surface p-1 text-text-secondary border border-border',
+      className
+    )}
+    {...props}
+  />
+));
+
+TabsList.displayName = 'TabsList';
+
+export interface TabsTriggerProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  value: string;
+}
+
+const TabsTrigger = React.forwardRef<HTMLButtonElement, TabsTriggerProps>(
+  ({ className, value, children, ...props }, ref) => {
+    const { value: selectedValue, onValueChange } = useTabsContext();
+    const isSelected = selectedValue === value;
+
+    return (
+      <button
+        ref={ref}
+        className={cn(
+          'inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium ring-offset-bg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
+          isSelected
+            ? 'bg-bg text-text-primary shadow-sm'
+            : 'text-text-secondary hover:text-text-primary hover:bg-bg/50',
+          className
+        )}
+        onClick={() => onValueChange(value)}
+        {...props}
       >
-        {items.map((item) => {
-          const isActive = item.key === currentActiveKey;
-          
-          return (
-            <button
-              key={item.key}
-              role="tab"
-              type="button"
-              className={tabClasses(item, isActive)}
-              onClick={() => handleTabClick(item.key, item.disabled)}
-              disabled={item.disabled}
-              aria-selected={isActive}
-              aria-controls={`tabpanel-${item.key}`}
-              id={`tab-${item.key}`}
-              tabIndex={isActive ? 0 : -1}
-            >
-              {item.icon && (
-                <span className="mr-2 flex-shrink-0">
-                  {item.icon}
-                </span>
-              )}
-              <span className="truncate">{item.label}</span>
-              {item.badge && (
-                <span
-                  className={clsx(
-                    'ml-2 px-2 py-0.5 text-xs rounded-full',
-                    isActive
-                      ? 'bg-white/20 text-white'
-                      : 'bg-text-secondary/20 text-text-secondary'
-                  )}
-                >
-                  {item.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+        {children}
+      </button>
+    );
+  }
+);
 
-      {/* Tab Panels */}
-      <div className="mt-4">
-        {items.map((item) => {
-          const isActive = item.key === currentActiveKey;
-          
-          return (
-            <div
-              key={item.key}
-              role="tabpanel"
-              id={`tabpanel-${item.key}`}
-              aria-labelledby={`tab-${item.key}`}
-              hidden={!isActive}
-              className={clsx(
-                'focus:outline-none',
-                isActive ? 'block' : 'hidden'
-              )}
-              tabIndex={0}
-            >
-              {item.content}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-};
+TabsTrigger.displayName = 'TabsTrigger';
 
-// Alternative compound component API
-export interface TabListProps extends BaseProps {
-  variant?: 'default' | 'pills' | 'underline';
-  centered?: boolean;
-  fullWidth?: boolean;
-}
-
-export const TabList: React.FC<TabListProps> = ({
-  children,
-  className,
-  variant = 'default',
-  centered = false,
-  fullWidth = false,
-  ...props
-}) => {
-  const classes = clsx(
-    'flex',
-    centered && 'justify-center',
-    fullWidth && 'w-full',
-    variant === 'default' && 'border-b border-text-secondary/20',
-    variant === 'pills' && 'bg-surface/50 rounded-lg p-1',
-    variant === 'underline' && 'border-b border-text-secondary/20',
-    className
-  );
-
-  return (
-    <div role="tablist" className={classes} {...props}>
-      {children}
-    </div>
-  );
-};
-
-export interface TabProps extends BaseProps {
+export interface TabsContentProps extends React.HTMLAttributes<HTMLDivElement> {
   value: string;
-  disabled?: boolean;
-  active?: boolean;
-  onClick?: (value: string) => void;
 }
 
-export const Tab: React.FC<TabProps> = ({
-  children,
-  className,
-  value,
-  disabled = false,
-  active = false,
-  onClick,
-  ...props
-}) => {
-  const handleClick = () => {
-    if (!disabled) {
-      onClick?.(value);
+const TabsContent = React.forwardRef<HTMLDivElement, TabsContentProps>(
+  ({ className, value, children, ...props }, ref) => {
+    const { value: selectedValue } = useTabsContext();
+    
+    if (selectedValue !== value) {
+      return null;
     }
-  };
 
-  const classes = clsx(
-    'inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium',
-    'transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-primary',
-    'focus:ring-offset-2 focus:ring-offset-bg',
-    active
-      ? 'text-primary border-b-2 border-primary -mb-px'
-      : 'text-text-secondary hover:text-text-primary border-b-2 border-transparent -mb-px',
-    disabled && 'opacity-50 cursor-not-allowed',
-    className
-  );
+    return (
+      <div
+        ref={ref}
+        className={cn(
+          'mt-2 ring-offset-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 animate-fade-in',
+          className
+        )}
+        {...props}
+      >
+        {children}
+      </div>
+    );
+  }
+);
 
-  return (
-    <button
-      role="tab"
-      type="button"
-      className={classes}
-      onClick={handleClick}
-      disabled={disabled}
-      aria-selected={active}
-      {...props}
-    >
-      {children}
-    </button>
-  );
-};
+TabsContent.displayName = 'TabsContent';
 
-export interface TabPanelProps extends BaseProps {
-  value: string;
-  active?: boolean;
-}
-
-export const TabPanel: React.FC<TabPanelProps> = ({
-  children,
-  className,
-  value,
-  active = false,
-  ...props
-}) => {
-  return (
-    <div
-      role="tabpanel"
-      className={clsx(
-        'focus:outline-none mt-4',
-        active ? 'block' : 'hidden',
-        className
-      )}
-      hidden={!active}
-      tabIndex={0}
-      {...props}
-    >
-      {children}
-    </div>
-  );
-};
-
-export default Tabs;
+export { Tabs, TabsList, TabsTrigger, TabsContent };
 

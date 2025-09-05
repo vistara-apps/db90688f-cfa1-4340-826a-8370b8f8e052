@@ -1,193 +1,108 @@
 import React from 'react';
-import { clsx } from 'clsx';
-import { BaseProps, CardVariant } from '@/types/common';
+import { cva, type VariantProps } from 'class-variance-authority';
+import { cn } from '@/lib/utils';
 
-export interface CardProps extends BaseProps {
-  variant?: CardVariant;
-  padding?: 'none' | 'sm' | 'md' | 'lg';
-  hoverable?: boolean;
-  clickable?: boolean;
-  onClick?: (event: React.MouseEvent<HTMLDivElement>) => void;
-}
+const cardVariants = cva(
+  'rounded-lg border border-border bg-surface text-text-primary shadow-card',
+  {
+    variants: {
+      variant: {
+        default: '',
+        elevated: 'shadow-elevated',
+        glass: 'bg-surface/80 backdrop-blur-sm border-border/50',
+        gradient: 'gradient-surface border-border/50',
+      },
+      padding: {
+        none: '',
+        sm: 'p-3',
+        md: 'p-4',
+        lg: 'p-6',
+        xl: 'p-8',
+      },
+    },
+    defaultVariants: {
+      variant: 'default',
+      padding: 'md',
+    },
+  }
+);
+
+export interface CardProps
+  extends React.HTMLAttributes<HTMLDivElement>,
+    VariantProps<typeof cardVariants> {}
 
 const Card = React.forwardRef<HTMLDivElement, CardProps>(
-  (
-    {
-      children,
-      className,
-      variant = 'default',
-      padding = 'md',
-      hoverable = false,
-      clickable = false,
-      onClick,
-      ...props
-    },
-    ref
-  ) => {
-    const baseClasses = [
-      'bg-surface',
-      'rounded-lg',
-      'transition-all',
-      'duration-200',
-    ];
-
-    const variantClasses = {
-      default: ['shadow-card'],
-      elevated: ['shadow-card-hover'],
-      outlined: ['border', 'border-text-secondary/20', 'shadow-none'],
-      filled: ['bg-surface/80', 'shadow-none'],
-    };
-
-    const paddingClasses = {
-      none: [],
-      sm: ['p-4'],
-      md: ['p-6'],
-      lg: ['p-8'],
-    };
-
-    const interactiveClasses = {
-      hoverable: ['hover:shadow-card-hover'],
-      clickable: [
-        'cursor-pointer',
-        'hover:shadow-card-hover',
-        'focus:outline-none',
-        'focus:ring-2',
-        'focus:ring-primary',
-        'focus:ring-offset-2',
-        'focus:ring-offset-bg',
-      ],
-    };
-
-    const classes = clsx(
-      baseClasses,
-      variantClasses[variant],
-      paddingClasses[padding],
-      hoverable && interactiveClasses.hoverable,
-      clickable && interactiveClasses.clickable,
-      className
-    );
-
-    const Component = clickable ? 'button' : 'div';
-
-    return (
-      <Component
-        ref={ref as any}
-        className={classes}
-        onClick={onClick}
-        role={clickable ? 'button' : undefined}
-        tabIndex={clickable ? 0 : undefined}
-        {...props}
-      >
-        {children}
-      </Component>
-    );
-  }
+  ({ className, variant, padding, ...props }, ref) => (
+    <div
+      ref={ref}
+      className={cn(cardVariants({ variant, padding, className }))}
+      {...props}
+    />
+  )
 );
 
 Card.displayName = 'Card';
 
-// Card sub-components
-export interface CardHeaderProps extends BaseProps {
-  title?: string;
-  subtitle?: string;
-  action?: React.ReactNode;
-}
+const CardHeader = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement>
+>(({ className, ...props }, ref) => (
+  <div
+    ref={ref}
+    className={cn('flex flex-col space-y-1.5 p-6 pb-4', className)}
+    {...props}
+  />
+));
 
-export const CardHeader: React.FC<CardHeaderProps> = ({
-  children,
-  className,
-  title,
-  subtitle,
-  action,
-  ...props
-}) => {
-  return (
-    <div
-      className={clsx(
-        'flex items-start justify-between',
-        'pb-4',
-        'border-b border-text-secondary/10',
-        className
-      )}
-      {...props}
-    >
-      <div className="flex-1 min-w-0">
-        {title && (
-          <h3 className="text-heading text-text-primary font-semibold truncate">
-            {title}
-          </h3>
-        )}
-        {subtitle && (
-          <p className="text-caption text-text-secondary mt-1 truncate">
-            {subtitle}
-          </p>
-        )}
-        {children}
-      </div>
-      {action && <div className="flex-shrink-0 ml-4">{action}</div>}
-    </div>
-  );
-};
+CardHeader.displayName = 'CardHeader';
 
-export interface CardContentProps extends BaseProps {
-  padding?: 'none' | 'sm' | 'md' | 'lg';
-}
+const CardTitle = React.forwardRef<
+  HTMLParagraphElement,
+  React.HTMLAttributes<HTMLHeadingElement>
+>(({ className, ...props }, ref) => (
+  <h3
+    ref={ref}
+    className={cn('text-heading font-semibold leading-none tracking-tight', className)}
+    {...props}
+  />
+));
 
-export const CardContent: React.FC<CardContentProps> = ({
-  children,
-  className,
-  padding = 'none',
-  ...props
-}) => {
-  const paddingClasses = {
-    none: [],
-    sm: ['py-2'],
-    md: ['py-4'],
-    lg: ['py-6'],
-  };
+CardTitle.displayName = 'CardTitle';
 
-  return (
-    <div
-      className={clsx('text-body text-text-primary', paddingClasses[padding], className)}
-      {...props}
-    >
-      {children}
-    </div>
-  );
-};
+const CardDescription = React.forwardRef<
+  HTMLParagraphElement,
+  React.HTMLAttributes<HTMLParagraphElement>
+>(({ className, ...props }, ref) => (
+  <p
+    ref={ref}
+    className={cn('text-caption text-text-secondary', className)}
+    {...props}
+  />
+));
 
-export interface CardFooterProps extends BaseProps {
-  justify?: 'start' | 'center' | 'end' | 'between';
-}
+CardDescription.displayName = 'CardDescription';
 
-export const CardFooter: React.FC<CardFooterProps> = ({
-  children,
-  className,
-  justify = 'end',
-  ...props
-}) => {
-  const justifyClasses = {
-    start: 'justify-start',
-    center: 'justify-center',
-    end: 'justify-end',
-    between: 'justify-between',
-  };
+const CardContent = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement>
+>(({ className, ...props }, ref) => (
+  <div ref={ref} className={cn('p-6 pt-0', className)} {...props} />
+));
 
-  return (
-    <div
-      className={clsx(
-        'flex items-center',
-        'pt-4',
-        'border-t border-text-secondary/10',
-        justifyClasses[justify],
-        className
-      )}
-      {...props}
-    >
-      {children}
-    </div>
-  );
-};
+CardContent.displayName = 'CardContent';
 
-export default Card;
+const CardFooter = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement>
+>(({ className, ...props }, ref) => (
+  <div
+    ref={ref}
+    className={cn('flex items-center p-6 pt-0', className)}
+    {...props}
+  />
+));
+
+CardFooter.displayName = 'CardFooter';
+
+export { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent };
 
